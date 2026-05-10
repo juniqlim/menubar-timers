@@ -99,23 +99,23 @@ enum CombinedStatusSegments {
 struct CombinedStatusItemLayout: Equatable {
     let segments: [CombinedStatusSegment]
     let segmentWidths: [CGFloat]
-    let gap: CGFloat
+    let gapWidth: CGFloat
 
     var totalWidth: CGFloat {
         guard !segmentWidths.isEmpty else { return 0 }
-        return segmentWidths.reduce(0, +) + gap * CGFloat(segmentWidths.count - 1)
+        return segmentWidths.reduce(0, +) + gapWidth * CGFloat(segmentWidths.count - 1)
     }
 
-    func segment(atX x: CGFloat) -> CombinedStatusSegment? {
+    func segment(atX x: CGFloat, contentOriginX: CGFloat) -> CombinedStatusSegment? {
         guard segments.count == segmentWidths.count else { return nil }
 
-        var cursor: CGFloat = 0
+        var cursor: CGFloat = contentOriginX
         for (index, segment) in segments.enumerated() {
             let width = segmentWidths[index]
             if x >= cursor, x <= cursor + width {
                 return segment
             }
-            cursor += width + gap
+            cursor += width + gapWidth
         }
         return nil
     }
@@ -129,7 +129,7 @@ struct CombinedStatusItemLayout: Equatable {
             if segment.kind == kind {
                 return NSRect(x: cursor, y: 0, width: width, height: height)
             }
-            cursor += width + gap
+            cursor += width + gapWidth
         }
         return nil
     }
@@ -151,7 +151,7 @@ final class CombinedStatusItemController: NSObject {
     private var secondaryPressedKind: StatusItemKind?
     private var longPressDidFire = false
     private var longPressWorkItem: DispatchWorkItem?
-    private var currentLayout = CombinedStatusItemLayout(segments: [], segmentWidths: [], gap: 0)
+    private var currentLayout = CombinedStatusItemLayout(segments: [], segmentWidths: [], gapWidth: 0)
 
     init(
         orderProvider: @escaping () -> [StatusItemKind],
@@ -184,7 +184,7 @@ final class CombinedStatusItemController: NSObject {
     func refreshTitle() {
         guard let button = statusItem.button else { return }
 
-        let gap = spacingProvider()
+        let gapString = self.gapString(for: spacingProvider())
         let segments = CombinedStatusSegments.make(
             order: orderProvider(),
             visibility: visibilityProvider(),
@@ -195,12 +195,17 @@ final class CombinedStatusItemController: NSObject {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
         ]
         let widths = segments.map { width(for: $0.text, attributes: attributes) }
-        currentLayout = CombinedStatusItemLayout(segments: segments, segmentWidths: widths, gap: gap)
+        let renderedGapWidth = width(for: gapString, attributes: attributes)
+        currentLayout = CombinedStatusItemLayout(
+            segments: segments,
+            segmentWidths: widths,
+            gapWidth: renderedGapWidth
+        )
 
         let combined = NSMutableAttributedString()
         for (index, segment) in segments.enumerated() {
             if index > 0 {
-                combined.append(NSAttributedString(string: gapString(for: gap), attributes: attributes))
+                combined.append(NSAttributedString(string: gapString, attributes: attributes))
             }
             combined.append(NSAttributedString(string: segment.text, attributes: attributes))
         }
@@ -282,7 +287,8 @@ final class CombinedStatusItemController: NSObject {
     private func hitKind(for event: NSEvent) -> StatusItemKind? {
         guard let button = statusItem.button else { return nil }
         let point = button.convert(event.locationInWindow, from: nil)
-        return currentLayout.segment(atX: point.x)?.kind
+        let contentOriginX = max(0, (button.bounds.width - currentLayout.totalWidth) / 2)
+        return currentLayout.segment(atX: point.x, contentOriginX: contentOriginX)?.kind
     }
 
     private func width(for text: String, attributes: [NSAttributedString.Key: Any]) -> CGFloat {

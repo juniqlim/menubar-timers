@@ -158,7 +158,7 @@ func combinedLayoutUsesTightGapBetweenSegments() {
             .init(kind: .pomodoro, text: "🍅 25:00"),
         ],
         segmentWidths: [56, 60],
-        gap: SegmentSpacing.compact.points
+        gapWidth: SegmentSpacing.compact.points
     )
 
     #expect(layout.totalWidth == 56 + SegmentSpacing.compact.points + 60)
@@ -172,9 +172,24 @@ func hitTestingResolvesLeftAndRightSegments() {
             .init(kind: .pomodoro, text: "🍅 25:00"),
         ],
         segmentWidths: [56, 60],
-        gap: SegmentSpacing.compact.points
+        gapWidth: SegmentSpacing.compact.points
     )
 
-    #expect(layout.segment(atX: 10)?.kind == .stopwatch)
-    #expect(layout.segment(atX: 80)?.kind == .pomodoro)
+    #expect(layout.segment(atX: 10, contentOriginX: 0)?.kind == .stopwatch)
+    #expect(layout.segment(atX: 80, contentOriginX: 0)?.kind == .pomodoro)
+}
+
+@Test
+func hitTestingAccountsForCenteredContentOrigin() {
+    let layout = CombinedStatusItemLayout(
+        segments: [
+            .init(kind: .stopwatch, text: "⏱ 00:01"),
+            .init(kind: .pomodoro, text: "🍅 25:00"),
+        ],
+        segmentWidths: [56, 60],
+        gapWidth: 2
+    )
+
+    #expect(layout.segment(atX: 20, contentOriginX: 12)?.kind == .stopwatch)
+    #expect(layout.segment(atX: 90, contentOriginX: 12)?.kind == .pomodoro)
 }
