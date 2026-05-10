@@ -3,7 +3,6 @@ import SwiftUI
 
 @main
 struct MenuBarTimersApp: App {
-    @StateObject private var store = TimerStore.shared
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -15,7 +14,6 @@ struct MenuBarTimersApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = TimerStore.shared
     private var combinedItem: CombinedStatusItemController?
-    private var settingsWindowController: NSWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -53,38 +51,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             resetAction: { [weak self] kind in
                 self?.handleReset(for: kind)
             },
-            menuProvider: { [weak self] kind in
-                self?.makeMenu(for: kind) ?? NSMenu()
+            menuPresenter: { [weak self] kind, statusItem in
+                self?.showMenu(for: kind, statusItem: statusItem)
             }
         )
     }
 
     private func refreshStatusItem() {
         combinedItem?.refreshTitle()
-    }
-
-    private func makeMenu(for itemKind: StatusItemKind) -> NSMenu {
-        let menu = NSMenu()
-
-        let resetTitle = itemKind == .stopwatch ? "Reset Stopwatch" : "Reset Pomodoro"
-        let resetItem = NSMenuItem(title: resetTitle, action: #selector(handleMenuReset(_:)), keyEquivalent: "")
-        resetItem.target = self
-        resetItem.representedObject = itemKind
-        menu.addItem(resetItem)
-
-        menu.addItem(.separator())
-
-        let settingsItem = NSMenuItem(title: "Open Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
-        return menu
-    }
-
-    @objc
-    private func handleMenuReset(_ sender: NSMenuItem) {
-        guard let itemKind = sender.representedObject as? StatusItemKind else { return }
-        handleReset(for: itemKind)
     }
 
     private func handlePrimaryAction(for itemKind: StatusItemKind) {
@@ -105,77 +79,143 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc
-    private func openSettingsWindow() {
-        NSApp.activate(ignoringOtherApps: true)
-        if settingsWindowController == nil {
-            let hostingController = NSHostingController(rootView: SettingsView(store: store))
-            let window = NSWindow(
-                contentRect: settingsWindowFrame,
-                styleMask: [.titled, .closable, .miniaturizable],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = settingsWindowTitle
-            window.center()
-            window.contentViewController = hostingController
-            settingsWindowController = NSWindowController(window: window)
-        }
-        settingsWindowController?.showWindow(nil)
-        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    private func showMenu(for itemKind: StatusItemKind, statusItem: NSStatusItem) {
+        let menu = makeMenu(for: itemKind)
+        statusItem.button?.highlight(true)
+        statusItem.popUpMenu(menu)
+        statusItem.button?.highlight(false)
     }
-}
 
-let settingsWindowTitle = "Settings"
-let settingsWindowFrame = NSRect(x: 0, y: 0, width: 320, height: 180)
+    private func makeMenu(for itemKind: StatusItemKind) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
 
-struct SettingsView: View {
-    @ObservedObject var store: TimerStore
+        let resetItem = NSMenuItem(title: resetTitle(for: itemKind), action: #selector(handleMenuReset(_:)), keyEquivalent: "")
+        resetItem.target = self
+        resetItem.representedObject = itemKind
+        menu.addItem(resetItem)
 
-    var body: some View {
-        Form {
-            Picker("Order", selection: Binding(
-                get: { store.settings.itemOrder },
-                set: { store.updateItemOrder($0) }
-            )) {
-                ForEach(StatusItemOrder.allCases, id: \.self) { itemOrder in
-                    Text(itemOrder.title).tag(itemOrder)
-                }
-            }
+        menu.addItem(.separator())
+        menu.addItem(makeOrderMenuItem())
+        menu.addItem(makePomodoroMenuItem())
+        menu.addItem(makeSpacingMenuItem())
+        menu.addItem(makeVisibleMenuItem())
 
-            Picker("Pomodoro", selection: Binding(
-                get: { store.settings.pomodoroMinutes },
-                set: { store.updatePomodoroMinutes($0) }
-            )) {
-                ForEach(AppSettings.presetMinutes, id: \.self) { minutes in
-                    Text("\(minutes) min").tag(minutes)
-                }
-            }
+        let notificationsItem = NSMenuItem(title: "Notifications", action: #selector(toggleNotifications), keyEquivalent: "")
+        notificationsItem.target = self
+        notificationsItem.state = store.settings.notificationsEnabled ? .on : .off
+        menu.addItem(notificationsItem)
 
-            Picker("Spacing", selection: Binding(
-                get: { store.settings.segmentSpacing },
-                set: { store.settings.segmentSpacing = $0 }
-            )) {
-                ForEach(SegmentSpacing.allCases, id: \.self) { spacing in
-                    Text(spacing.title).tag(spacing)
-                }
-            }
+        menu.addItem(.separator())
 
-            Picker("Visible", selection: Binding(
-                get: { store.settings.visibleItems },
-                set: { store.settings.visibleItems = $0 }
-            )) {
-                ForEach(VisibleItems.allCases, id: \.self) { visibleItems in
-                    Text(visibleItems.title).tag(visibleItems)
-                }
-            }
+        let quitItem = NSMenuItem(title: "Quit", action: #selector(handleQuit), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
 
-            Toggle("Notifications", isOn: Binding(
-                get: { store.settings.notificationsEnabled },
-                set: { store.settings.notificationsEnabled = $0 }
-            ))
+        return menu
+    }
+
+    private func makeOrderMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Order", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for option in StatusItemOrder.allCases {
+            let subitem = NSMenuItem(title: option.title, action: #selector(selectOrder(_:)), keyEquivalent: "")
+            subitem.target = self
+            subitem.representedObject = option.rawValue
+            subitem.state = store.settings.itemOrder == option ? .on : .off
+            submenu.addItem(subitem)
         }
-        .padding(20)
-        .frame(width: 320)
+        item.submenu = submenu
+        return item
+    }
+
+    private func makePomodoroMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Pomodoro", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for minutes in AppSettings.presetMinutes {
+            let subitem = NSMenuItem(title: "\(minutes) min", action: #selector(selectPomodoroMinutes(_:)), keyEquivalent: "")
+            subitem.target = self
+            subitem.tag = minutes
+            subitem.state = store.settings.pomodoroMinutes == minutes ? .on : .off
+            submenu.addItem(subitem)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    private func makeSpacingMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Spacing", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for option in SegmentSpacing.allCases {
+            let subitem = NSMenuItem(title: option.title, action: #selector(selectSpacing(_:)), keyEquivalent: "")
+            subitem.target = self
+            subitem.representedObject = option.rawValue
+            subitem.state = store.settings.segmentSpacing == option ? .on : .off
+            submenu.addItem(subitem)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    private func makeVisibleMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Visible", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for option in VisibleItems.allCases {
+            let subitem = NSMenuItem(title: option.title, action: #selector(selectVisibleItems(_:)), keyEquivalent: "")
+            subitem.target = self
+            subitem.representedObject = option.rawValue
+            subitem.state = store.settings.visibleItems == option ? .on : .off
+            submenu.addItem(subitem)
+        }
+        item.submenu = submenu
+        return item
+    }
+
+    private func resetTitle(for kind: StatusItemKind) -> String {
+        switch kind {
+        case .stopwatch:
+            return "Reset Stopwatch"
+        case .pomodoro:
+            return "Reset Pomodoro"
+        }
+    }
+
+    @objc
+    private func handleMenuReset(_ sender: NSMenuItem) {
+        guard let itemKind = sender.representedObject as? StatusItemKind else { return }
+        handleReset(for: itemKind)
+    }
+
+    @objc
+    private func selectOrder(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String, let option = StatusItemOrder(rawValue: rawValue) else { return }
+        store.updateItemOrder(option)
+    }
+
+    @objc
+    private func selectPomodoroMinutes(_ sender: NSMenuItem) {
+        store.updatePomodoroMinutes(sender.tag)
+    }
+
+    @objc
+    private func selectSpacing(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String, let option = SegmentSpacing(rawValue: rawValue) else { return }
+        store.settings.segmentSpacing = option
+    }
+
+    @objc
+    private func selectVisibleItems(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String, let option = VisibleItems(rawValue: rawValue) else { return }
+        store.settings.visibleItems = option
+    }
+
+    @objc
+    private func toggleNotifications() {
+        store.settings.notificationsEnabled.toggle()
+    }
+
+    @objc
+    private func handleQuit() {
+        NSApp.terminate(nil)
     }
 }

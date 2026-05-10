@@ -11,6 +11,24 @@ enum StatusItemPresentationStyle: Equatable {
 
 let statusItemPresentationStyle: StatusItemPresentationStyle = .singleCombinedItem
 
+enum SecondaryPanelPresentationStyle: Equatable {
+    case menu
+}
+
+let secondaryPanelPresentationStyle: SecondaryPanelPresentationStyle = .menu
+
+enum SettingsMenuSection: Equatable {
+    case reset
+    case order
+    case pomodoro
+    case spacing
+    case visible
+    case notifications
+    case quit
+}
+
+let settingsMenuSections: [SettingsMenuSection] = [.reset, .order, .pomodoro, .spacing, .visible, .notifications, .quit]
+
 enum StatusItemClickKind: Equatable {
     case primary
     case secondary
@@ -101,6 +119,20 @@ struct CombinedStatusItemLayout: Equatable {
         }
         return nil
     }
+
+    func rect(for kind: StatusItemKind, height: CGFloat) -> NSRect? {
+        guard segments.count == segmentWidths.count else { return nil }
+
+        var cursor: CGFloat = 0
+        for (index, segment) in segments.enumerated() {
+            let width = segmentWidths[index]
+            if segment.kind == kind {
+                return NSRect(x: cursor, y: 0, width: width, height: height)
+            }
+            cursor += width + gap
+        }
+        return nil
+    }
 }
 
 @MainActor
@@ -113,7 +145,7 @@ final class CombinedStatusItemController: NSObject {
     private let pomodoroTextProvider: () -> String
     private let primaryAction: (StatusItemKind) -> Void
     private let resetAction: (StatusItemKind) -> Void
-    private let menuProvider: (StatusItemKind) -> NSMenu
+    private let menuPresenter: (StatusItemKind, NSStatusItem) -> Void
 
     private var secondaryPressStartedAt: Date?
     private var secondaryPressedKind: StatusItemKind?
@@ -129,7 +161,7 @@ final class CombinedStatusItemController: NSObject {
         pomodoroTextProvider: @escaping () -> String,
         primaryAction: @escaping (StatusItemKind) -> Void,
         resetAction: @escaping (StatusItemKind) -> Void,
-        menuProvider: @escaping (StatusItemKind) -> NSMenu
+        menuPresenter: @escaping (StatusItemKind, NSStatusItem) -> Void
     ) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.orderProvider = orderProvider
@@ -139,7 +171,7 @@ final class CombinedStatusItemController: NSObject {
         self.pomodoroTextProvider = pomodoroTextProvider
         self.primaryAction = primaryAction
         self.resetAction = resetAction
-        self.menuProvider = menuProvider
+        self.menuPresenter = menuPresenter
         super.init()
         configureButton()
         refreshTitle()
@@ -244,10 +276,7 @@ final class CombinedStatusItemController: NSObject {
             return
         }
 
-        let menu = menuProvider(kind)
-        statusItem.button?.highlight(true)
-        statusItem.popUpMenu(menu)
-        statusItem.button?.highlight(false)
+        menuPresenter(kind, statusItem)
     }
 
     private func hitKind(for event: NSEvent) -> StatusItemKind? {

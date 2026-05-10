@@ -23,11 +23,11 @@ enum SegmentSpacing: String, Codable, CaseIterable, Equatable {
     var title: String {
         switch self {
         case .compact:
-            return "붙임"
+            return "Compact"
         case .regular:
-            return "기본"
+            return "Regular"
         case .loose:
-            return "넓게"
+            return "Loose"
         }
     }
 
@@ -51,11 +51,11 @@ enum VisibleItems: String, Codable, CaseIterable, Equatable {
     var title: String {
         switch self {
         case .both:
-            return "둘 다"
+            return "Both"
         case .stopwatchOnly:
-            return "스톱워치만"
+            return "Stopwatch Only"
         case .pomodoroOnly:
-            return "포모도로만"
+            return "Pomodoro Only"
         }
     }
 }

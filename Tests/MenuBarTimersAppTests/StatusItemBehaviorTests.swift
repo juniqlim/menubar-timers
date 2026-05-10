@@ -3,9 +3,13 @@ import Testing
 @testable import MenuBarTimersApp
 
 @Test
-func settingsWindowUsesStableIdentifier() {
-    #expect(settingsWindowTitle == "Settings")
-    #expect(settingsWindowFrame.width == 320)
+func secondaryPanelUsesMenuPresentation() {
+    #expect(secondaryPanelPresentationStyle == .menu)
+}
+
+@Test
+func settingsMenuContainsExpectedSections() {
+    #expect(settingsMenuSections == [.reset, .order, .pomodoro, .spacing, .visible, .notifications, .quit])
 }
 
 @Test
