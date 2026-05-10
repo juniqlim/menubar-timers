@@ -6,10 +6,10 @@ enum StatusItemKind: Equatable {
 }
 
 enum StatusItemMenuPresentationStyle: Equatable {
-    case ownedByStatusItem
+    case popUpMenu
 }
 
-let statusItemMenuPresentationStyle: StatusItemMenuPresentationStyle = .ownedByStatusItem
+let statusItemMenuPresentationStyle: StatusItemMenuPresentationStyle = .popUpMenu
 
 enum StatusItemClickKind: Equatable {
     case primary
@@ -62,8 +62,6 @@ final class StatusItemController: NSObject {
     private var secondaryPressStartedAt: Date?
     private var longPressDidFire = false
     private var longPressWorkItem: DispatchWorkItem?
-    private var activeMenu: NSMenu?
-
     init(
         titleProvider: @escaping () -> String,
         primaryAction: @escaping () -> Void,
@@ -159,12 +157,10 @@ final class StatusItemController: NSObject {
             return
         }
 
-        guard let button = statusItem.button else { return }
         let menu = menuProvider()
-        menu.delegate = self
-        activeMenu = menu
-        statusItem.menu = menu
-        button.performClick(nil)
+        statusItem.button?.highlight(true)
+        statusItem.popUpMenu(menu)
+        statusItem.button?.highlight(false)
     }
 
     private func configureButton() {
@@ -172,14 +168,5 @@ final class StatusItemController: NSObject {
         button.target = self
         button.action = #selector(handleClick)
         button.sendAction(on: [.leftMouseUp, .rightMouseDown, .rightMouseUp])
-    }
-}
-
-extension StatusItemController: NSMenuDelegate {
-    func menuDidClose(_ menu: NSMenu) {
-        if activeMenu === menu {
-            statusItem.menu = nil
-            activeMenu = nil
-        }
     }
 }

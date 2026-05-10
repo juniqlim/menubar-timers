@@ -10,7 +10,7 @@ func settingsWindowUsesStableIdentifier() {
 
 @Test
 func statusItemUsesOwnedMenuPresentation() {
-    #expect(statusItemMenuPresentationStyle == .ownedByStatusItem)
+    #expect(statusItemMenuPresentationStyle == .popUpMenu)
 }
 
 @Test
