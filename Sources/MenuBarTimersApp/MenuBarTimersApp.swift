@@ -14,78 +14,53 @@ struct MenuBarTimersApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = TimerStore.shared
-    private var stopwatchItem: StatusItemController?
-    private var pomodoroItem: StatusItemController?
-    private var currentCreationOrder: [StatusItemKind] = []
+    private var combinedItem: CombinedStatusItemController?
     private var settingsWindowController: NSWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        rebuildStatusItems()
+        buildStatusItem()
 
         store.onUpdate = { [weak self] in
-            self?.handleStoreUpdate()
+            self?.refreshStatusItem()
         }
-        refreshStatusItems()
+        refreshStatusItem()
     }
 
-    private func handleStoreUpdate() {
-        let newOrder = store.settings.statusItemCreationOrder
-        if newOrder != currentCreationOrder {
-            rebuildStatusItems()
-        }
-        refreshStatusItems()
-    }
-
-    private func rebuildStatusItems() {
-        stopwatchItem?.removeFromStatusBar()
-        pomodoroItem?.removeFromStatusBar()
-        stopwatchItem = nil
-        pomodoroItem = nil
-
-        currentCreationOrder = store.settings.statusItemCreationOrder
-
-        for itemKind in currentCreationOrder {
-            switch itemKind {
-            case .stopwatch:
-                stopwatchItem = StatusItemController(
-                    titleProvider: { [weak store] in
-                        guard let store else { return "⏱ --:--" }
-                        return StatusItemTitle.stopwatch(timeText: store.stopwatchDisplayText)
-                    },
-                    primaryAction: { [weak store] in
-                        store?.toggleStopwatch()
-                    },
-                    resetAction: { [weak store] in
-                        store?.resetStopwatch()
-                    },
-                    menuProvider: { [weak self] in
-                        self?.makeMenu(for: .stopwatch) ?? NSMenu()
-                    }
-                )
-            case .pomodoro:
-                pomodoroItem = StatusItemController(
-                    titleProvider: { [weak store] in
-                        guard let store else { return "🍅 --:--" }
-                        return StatusItemTitle.pomodoro(timeText: store.pomodoroDisplayText)
-                    },
-                    primaryAction: { [weak store] in
-                        store?.togglePomodoro()
-                    },
-                    resetAction: { [weak store] in
-                        store?.resetPomodoro()
-                    },
-                    menuProvider: { [weak self] in
-                        self?.makeMenu(for: .pomodoro) ?? NSMenu()
-                    }
-                )
+    private func buildStatusItem() {
+        combinedItem?.removeFromStatusBar()
+        combinedItem = CombinedStatusItemController(
+            orderProvider: { [weak store] in
+                store?.settings.statusItemCreationOrder ?? [.stopwatch, .pomodoro]
+            },
+            visibilityProvider: { [weak store] in
+                store?.settings.visibleItems ?? .both
+            },
+            spacingProvider: { [weak store] in
+                store?.settings.segmentSpacing.points ?? SegmentSpacing.compact.points
+            },
+            stopwatchTextProvider: { [weak store] in
+                guard let store else { return "⏱ --:--" }
+                return StatusItemTitle.stopwatch(timeText: store.stopwatchDisplayText)
+            },
+            pomodoroTextProvider: { [weak store] in
+                guard let store else { return "🍅 --:--" }
+                return StatusItemTitle.pomodoro(timeText: store.pomodoroDisplayText)
+            },
+            primaryAction: { [weak self] kind in
+                self?.handlePrimaryAction(for: kind)
+            },
+            resetAction: { [weak self] kind in
+                self?.handleReset(for: kind)
+            },
+            menuProvider: { [weak self] kind in
+                self?.makeMenu(for: kind) ?? NSMenu()
             }
-        }
+        )
     }
 
-    private func refreshStatusItems() {
-        stopwatchItem?.refreshTitle()
-        pomodoroItem?.refreshTitle()
+    private func refreshStatusItem() {
+        combinedItem?.refreshTitle()
     }
 
     private func makeMenu(for itemKind: StatusItemKind) -> NSMenu {
@@ -109,6 +84,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc
     private func handleMenuReset(_ sender: NSMenuItem) {
         guard let itemKind = sender.representedObject as? StatusItemKind else { return }
+        handleReset(for: itemKind)
+    }
+
+    private func handlePrimaryAction(for itemKind: StatusItemKind) {
+        switch itemKind {
+        case .stopwatch:
+            store.toggleStopwatch()
+        case .pomodoro:
+            store.togglePomodoro()
+        }
+    }
+
+    private func handleReset(for itemKind: StatusItemKind) {
         switch itemKind {
         case .stopwatch:
             store.resetStopwatch()
@@ -161,6 +149,24 @@ struct SettingsView: View {
             )) {
                 ForEach(AppSettings.presetMinutes, id: \.self) { minutes in
                     Text("\(minutes) min").tag(minutes)
+                }
+            }
+
+            Picker("Spacing", selection: Binding(
+                get: { store.settings.segmentSpacing },
+                set: { store.settings.segmentSpacing = $0 }
+            )) {
+                ForEach(SegmentSpacing.allCases, id: \.self) { spacing in
+                    Text(spacing.title).tag(spacing)
+                }
+            }
+
+            Picker("Visible", selection: Binding(
+                get: { store.settings.visibleItems },
+                set: { store.settings.visibleItems = $0 }
+            )) {
+                ForEach(VisibleItems.allCases, id: \.self) { visibleItems in
+                    Text(visibleItems.title).tag(visibleItems)
                 }
             }
 

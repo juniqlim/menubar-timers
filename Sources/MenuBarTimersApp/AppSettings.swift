@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 enum StatusItemOrder: String, Codable, CaseIterable, Equatable {
     case stopwatchLeft
@@ -14,24 +15,73 @@ enum StatusItemOrder: String, Codable, CaseIterable, Equatable {
     }
 }
 
+enum SegmentSpacing: String, Codable, CaseIterable, Equatable {
+    case compact
+    case regular
+    case loose
+
+    var title: String {
+        switch self {
+        case .compact:
+            return "붙임"
+        case .regular:
+            return "기본"
+        case .loose:
+            return "넓게"
+        }
+    }
+
+    var points: CGFloat {
+        switch self {
+        case .compact:
+            return 2
+        case .regular:
+            return 6
+        case .loose:
+            return 12
+        }
+    }
+}
+
+enum VisibleItems: String, Codable, CaseIterable, Equatable {
+    case both
+    case stopwatchOnly
+    case pomodoroOnly
+
+    var title: String {
+        switch self {
+        case .both:
+            return "둘 다"
+        case .stopwatchOnly:
+            return "스톱워치만"
+        case .pomodoroOnly:
+            return "포모도로만"
+        }
+    }
+}
+
 struct AppSettings: Codable, Equatable {
     static let `default` = AppSettings(
         pomodoroMinutes: 25,
         notificationsEnabled: true,
-        itemOrder: .stopwatchLeft
+        itemOrder: .stopwatchLeft,
+        segmentSpacing: .compact,
+        visibleItems: .both
     )
     static let presetMinutes = [15, 20, 25, 30, 45, 60]
 
     var pomodoroMinutes: Int
     var notificationsEnabled: Bool
     var itemOrder: StatusItemOrder
+    var segmentSpacing: SegmentSpacing
+    var visibleItems: VisibleItems
 
     var statusItemCreationOrder: [StatusItemKind] {
         switch itemOrder {
         case .stopwatchLeft:
-            return [.pomodoro, .stopwatch]
-        case .pomodoroLeft:
             return [.stopwatch, .pomodoro]
+        case .pomodoroLeft:
+            return [.pomodoro, .stopwatch]
         }
     }
 }
