@@ -166,7 +166,7 @@ final class TimerStore: NSObject, ObservableObject, UNUserNotificationCenterDele
         return formatter.string(from: date)
     }
 
-    private static func makeNotificationCenter() -> UNUserNotificationCenter? {
+    nonisolated private static func makeNotificationCenter() -> UNUserNotificationCenter? {
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             return nil
         }
